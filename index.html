@@ -55,6 +55,19 @@ tr:hover td { background: rgba(255,107,53,0.04); }
 .status-ok { background: rgba(46,204,113,0.2); color: var(--success); }
 .status-err { background: rgba(231,76,60,0.2); color: var(--danger); }
 .info-box { background: rgba(255,107,53,0.1); border: 1px solid rgba(255,107,53,0.3); border-radius: 8px; padding: 12px 16px; font-size: 0.85rem; color: var(--accent); margin-bottom: 16px; }
+.model-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.model-table th { background: var(--surface); padding: 10px 14px; text-align: left; color: var(--text-muted); font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.5px; border-bottom: 2px solid var(--border); }
+.model-table td { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.model-table tr:hover td { background: rgba(255,107,53,0.04); }
+.model-table .rank { color: var(--text-muted); width: 32px; }
+.model-table .model-name { font-weight: 600; }
+.model-table .provider-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.65rem; font-weight: 600; color: #fff; }
+.provider-or { background: #ff6b35; }
+.provider-oa { background: #3498db; }
+.provider-an { background: #9b59b6; }
+.provider-other { background: #555; }
+.model-table .cost-amount { font-weight: 700; color: var(--accent); }
+.model-table .pct-bar { display: inline-block; height: 6px; border-radius: 3px; margin-right: 8px; vertical-align: middle; }
 
 /* Responsive & Mobile - Universal */
 @media (max-width: 768px) {
@@ -140,6 +153,10 @@ tr:hover td { background: rgba(255,107,53,0.04); }
     <div class="chart-container">
       <h3>Spend by Provider (This Month)</h3>
       <canvas id="providerChart"></canvas>
+    </div>
+    <div class="chart-container">
+      <h3>Top 10 Models by Cost</h3>
+      <div id="modelBreakdownTable"></div>
     </div>
   </div>
   <div id="keys" class="page">
@@ -433,6 +450,46 @@ function renderDashboard() {
   const pLabels = Object.keys(pMap);
   const pVals = Object.values(pMap);
   drawPieChart('providerChart', pLabels, pVals);
+
+  // Per-model breakdown (top 10 most expensive)
+  const modelMap = {};
+  entries.forEach(e => {
+    const key = e.model || 'unknown';
+    if (!modelMap[key]) modelMap[key] = { model: key, provider: e.provider, total: 0 };
+    modelMap[key].total += e.amount;
+  });
+  const modelSorted = Object.values(modelMap).sort((a, b) => b.total - a.total).slice(0, 10);
+  const modelMax = modelSorted.length > 0 ? modelSorted[0].total : 1;
+
+  const providerColor = {
+    'OpenRouter': '#ff6b35',
+    'OpenAI': '#3498db',
+    'Anthropic': '#9b59b6'
+  };
+
+  if (modelSorted.length === 0) {
+    document.getElementById('modelBreakdownTable').innerHTML = '<div style="color:var(--text-muted);font-size:0.85rem;text-align:center;padding:1rem">No model data yet. Add entries to see per-model breakdown.</div>';
+  } else {
+    let mHtml = `<table class="model-table">
+      <thead><tr><th class="rank">#</th><th>Model</th><th>Provider</th><th>Total Spend</th><th>% of Total</th></tr></thead><tbody>`;
+    modelSorted.forEach((m, i) => {
+      const pct = ((m.total / allTotal) * 100) || 0;
+      const barW = (m.total / modelMax) * 100;
+      const color = providerColor[m.provider] || '#555';
+      mHtml += `<tr>
+        <td class="rank">${i + 1}</td>
+        <td class="model-name">${escapeHtml(m.model)}</td>
+        <td><span class="provider-badge" style="background:${color}">${escapeHtml(m.provider)}</span></td>
+        <td class="cost-amount">$${m.total.toFixed(4)}</td>
+        <td>
+          <span class="pct-bar" style="width:${barW}%;background:${color}"></span>
+          ${pct.toFixed(1)}%
+        </td>
+      </tr>`;
+    });
+    mHtml += '</tbody></table>';
+    document.getElementById('modelBreakdownTable').innerHTML = mHtml;
+  }
 }
 
 // ---- History ----
@@ -467,6 +524,12 @@ function clearHistory() {
     renderDashboard();
     renderHistory();
   }
+}
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
 }
 
 // Initial render
